@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fbfdfc"><meta name="referrer" content="no-referrer">
+<title>电力小镇 · 工业园区价格协同</title>
+<link rel="icon" href="./mark.svg" type="image/svg+xml"><link rel="stylesheet" href="./industry.css"></head>
+<body>
+<header><div class="wrap bar"><a class="brand" href="./"><img src="mark.svg" width="36" height="36" alt="">电力小镇<small>POWER TOWN</small></a>
+<nav id="tabs"><button data-view="home" class="active">园区沙盘</button><button data-view="cloud">云边协同</button><button data-view="compare">查看对照</button><button data-view="cases">机制验证</button></nav>
+<div id="tools"><button id="tour" class="primary" disabled>▷　三分钟导览</button></div></div></header>
+<main class="wrap"><div id="error" role="alert" hidden></div>
+<section id="guide" role="region" aria-label="导览" hidden></section>
+<section id="home">
+<div class="top"><div><div id="tagline"><span class="status"></span> 历史仿真回放 <i></i> <span id="date">KST</span></div>
+<h1>分区电价如何改变充电？</h1></div>
+<div class="controls"><label>工况<select id="world" aria-label="代表日工况"></select></label><label>对照<select id="pair" aria-label="对照方案"></select></label></div></div>
+
+<div id="workspace">
+<div class="arena card"><div class="row maphead"><h2>园区供电图</h2><div class="switch" id="switch"></div></div>
+<div id="map"></div>
+<div id="footmap"></div>
+</div>
+<aside class="card story"><div id="panels" class="panels"></div><div id="detail"></div></aside>
+</div>
+<section class="card clock">
+<div class="row control"><div class="player">
+<button id="play" aria-label="播放">▶</button><button id="prev" aria-label="前一分钟">−1</button><button id="next" aria-label="后一分钟">+1</button>
+<strong id="time">21:00</strong><small>KST</small>
+<select id="speed" aria-label="播放速度"><option value="1">1 分/秒</option><option value="10" selected>10 分/秒</option><option value="30">30 分/秒</option></select>
+</div><div id="jumps"></div></div>
+<div id="trackBox"><input id="seek" type="range" value="1260" min="0" max="2099" aria-label="回放分钟"><div id="axis"></div><div id="tracks"></div><div id="marker"></div></div>
+<div class="legend" id="key"></div>
+</section>
+<div class="under"><select id="event" aria-label="定位事件"></select><button id="overlay">上下对照曲线</button><button id="origin">回到原始回放</button><button id="evidence">来源与版本</button></div></section>
+<section id="other" hidden></section>
+
+<footer><span>电力小镇 &nbsp; / &nbsp; 工业园区协同充电</span><span>只读回放 · 无在线计算</span></footer>
+<noscript>请启用 JavaScript 查看园区回放。</noscript>
+</main>
+<dialog id="modal"><button id="close" aria-label="关闭">×</button><div id="content"></div></dialog>
+<script type="module" src="./industry.mjs"></script></body></html>
