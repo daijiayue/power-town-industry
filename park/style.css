@@ -49,6 +49,10 @@ dialog{width:min(530px,94%);margin:auto;color:var(--text);border:none;border-rad
  .topbar:has(#research:not([hidden])){padding-block:9px}
  #research{font-size:12.5px}
 }
+@media(min-width:951px){
+ .topbar:has(#research:not([hidden])) .title{flex:1 1 0}
+ .topbar:has(#research:not([hidden])) .choose{flex:none;white-space:nowrap}
+}
 
 /* Full-screen replay of the coordination process. All styles stay within the subview. */
 html.cx-viewing{overflow:hidden}
