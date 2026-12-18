@@ -69,6 +69,7 @@ function selectButtons(){
  document.querySelectorAll('nav button').forEach(b=>{const a=b.dataset.view===state.view;b.classList.toggle('active',a);b.setAttribute('aria-pressed',a)})
  for(const [group,k] of [['layers','layer'],['scope','scope']])$(group).querySelectorAll('button').forEach(b=>{const a=b.dataset[k]===state[k];b.classList.toggle('active',a);b.setAttribute('aria-pressed',a)})
  $('title').textContent=views[state.view]
+ if($('research'))$('research').hidden=state.view!=='grid'
  const colors=sample('#59abae','<10%','trace')+sample('#009688','10–50%','trace')+sample('#4379ca','50–80%','trace')+sample('#e99424','80–100%','trace')+sample('#cd4039','>100%','trace')
  $('mapkey').innerHTML=(state.layer==='volt'?'<b>电压 · pu</b>'+sample('#c18221','偏低','dot')+sample('#008d80','接近 1.0','dot')+sample('#4773c0','偏高','dot')+sample('#cd4039','越限','dot'):state.layer==='load'?'<b>负载率</b>'+colors:'<span><i class="sample zap">ϟ</i>正在充电</span>'+sample('#009688','供电流向','trace')+sample('#cd4039','设备过载','trace')+'<span>电价为新到站报价</span>')+'<span class="tail">点击设备查看详情</span>'
 }
@@ -163,7 +164,7 @@ const d=$('dialog')
 const collaboration=(()=>{
  const sample={"rolling_meter":{"grid_kwh":8.64,"need_kwh":8.64,"U_kwh":0.0,"actual_fee":5.184,"power":{"1260":2.753906,"1275":3.164062,"1500":0}},"rolling_plan":{"grid_kwh":8.64,"need_kwh":8.64,"U_kwh":0.0,"actual_fee":5.184,"power":{"1260":0,"1275":0,"1500":6.0}},"reserved":18.0}
  const meter='rolling_meter', plan='rolling_plan'
- const homeSteps=[[1065,'区域上报'],[1065,'云端报价'],[1080,'价表生效'],[1087,'到站锁价'],[1260,'前夜充电'],[1275,'电量反馈'],[1500,'后夜充电'],[1927,'离站结算']]
+ const homeSteps=[[1065,'区域上报'],[1065,'云端报价'],[1080,'价表生效'],[1087,'到站锁价'],[1260,'前夜充电'],[1275,'电量反馈'],[1500,'后夜充电'],[1927,'结算与效果']]
  const plantSteps=[[1065,'平稳运行'],[1080,'负荷突增'],[1109,'局部越限'],[1110,'恢复正常']]
  const concept=[[0,'用量申请'],[0,'本地核验'],[0,'园区协调'],[0,'反馈执行']]
  const modes={home:[[meter,'仅表计反馈'],[plan,'表计 + 预约反馈']],plant:[['request','用量申请示意'],['load','负载回放']]}
@@ -199,7 +200,7 @@ const collaboration=(()=>{
   const e=[
    {color:'up',title:'区域向云端上报了什么？',lane:'区域汇总',actor:'边端 → 云端',
     text:extra?'表计记录已发生的充电。加上预约汇总后，云端还能提前看到 R2 在 21:00–21:15 的计划平均功率为 '+kw(sample.reserved,0)+'。':'云端只收到上一个完整窗口的区域表计信息。已预约、还没开始充电的车辆，不会体现在这份实测电量中。',
-    note:'少于 3 户的窗口不披露数值。车辆 A 此时还没到站，上报内容不含车主身份。',
+    note:'少于 3 户时不显示数值，上报信息不含身份。首页默认按固定时段错峰，本案例每 15 分钟重新选价。',
     rows:rows(['R2 表计 17:30–17:45',d=>exposed(d.pub.meter.R2)],['R2 计划 21:00–21:15',d=>d.extra?kw(sample.reserved,0):'不上报'])},
    {color:'down',title:'云端为两区发布分时价表',lane:'发布价表',actor:'云端 → 边端',
     text:'云端结合工厂用电预测、园区进口上限和区域反馈选择价表。本次两区都收到'+money[record.menu]+'方案，15 分钟后生效。',
@@ -225,10 +226,10 @@ const collaboration=(()=>{
     text:extra?'此时 R2 给新到站车辆的报价为 '+unit(s[2],'元/度')+'。车辆 A 仍按 18:07 锁定的后夜价表，以 0.60 元/度开始充电。':'车辆 A 在前夜低谷已经完成充电。切换到「表计 + 预约反馈」，可看到同一辆车在此刻才开始取电。',
     note:'同一辆车在两种回放中首次得电相差 4 小时。已锁定的分时价表跨午夜继续有效。',
     rows:rows(['首次得电',planTime],['车辆 A 实供',evPower],['A 锁定表此刻电价',d=>d.record.menu==='late'?'0.60 元/度':'1.00 元/度'])},
-   {color:'act',title:'到了截止时间，车充够了吗？',lane:'核对电量',actor:'终端结算',
-    text:'车辆 A 在'+time+'开始充电。尽管两个方案的起充时间不同，它们都在截止前满足了这辆车的需求，实付电费也相同。',
-    note:'账单只对应 R2 的车辆 A。云端接收区域汇总，不能从反馈中读到这张个人账单。',
-    rows:rows(['A 网侧取电',electricity],['A 未满足电量',d=>unit(d.bill.U_kwh,'kWh')],['A 实付电费',cost])}
+   {color:'act',title:'车辆 A 晚 4 小时起充，电费相同',lane:'核对电量',actor:'车辆 A · 离站结算',
+    text:'加入预约汇总后，云端为 R2 选了后夜低价。车辆 A 的起充时间随之推迟，两组都在离站前充够了电。',
+    note:'这张账单仅代表车辆 A。首页默认按预设时段分区错峰，本案例比较两种滚动报价。',
+    rows:rows(['A 首次取电',planTime],['A 网侧取电',electricity],['A 未满足电量',d=>unit(d.bill.U_kwh,'kWh')],['A 实付电费',cost])}
   ][step]
   const reporting=step===5
   const region=(i,id)=>step===0?(extra?'21:00 计划 '+(id==='R2'?kw(sample.reserved,0):'未披露'):'表计 '+exposed(pub.meter[id])):step===5?exposed(last.meter[id]):step===1?money[pub.shapes[id]]:step<=3?money[s[i+2]]:('充电 '+kw(v[i+6]))
@@ -334,9 +335,74 @@ const collaboration=(()=>{
   }
   svg.innerHTML=content
  }
+ // Compare the two frozen rolling-price runs, regardless of the map's selection.
+ const peakAt=1260,nightAt=1560
+ const peak=[meter,plan].map(p=>reading('shared',p,peakAt))
+ const night=[meter,plan].map(p=>reading('shared',p,nightAt))
+ const atEnd=()=>scope==='home'&&step===homeSteps.length-1
+ function impact(){
+  const [only,withPlan]=peak
+  const excess=f=>kw(Math.max(0,f.pre-f.limit))
+  const compare=(a,b)=>`<div class="cx-pair"><b>${a}</b>${icon('arrow')}<b>${b}</b></div>`
+  const marker=(arm,name)=>`<span class="cx-line-key ${arm===meter?'cx-only':'cx-both'} ${mode===arm?'chosen':''}">${name}</span>`
+  return `<section class="cx-card cx-canvas cx-impact" aria-label="协同效果对照">
+   <div class="cx-caption"><b>全园对照 · 21:00</b><div class="cx-impact-key">${marker(meter,'仅表计') }${marker(plan,'表计 + 预约')}</div></div>
+   <div class="cx-result">
+    <div class="cx-readings">
+     <div>全园充电请求${compare(kw(only.request,0),kw(withPlan.request,0))}</div>
+     <div>保护前进口超额${compare(excess(only),excess(withPlan))}</div>
+    </div>
+    <div class="cx-explain">按全部请求供电，园区进口会超出 ${kw(only.limit,0)} 上限。加入预约反馈后，超额缩小，但两组当时都需要限充。</div>
+    <div class="cx-plot-top"><b>两区充电请求合计 · kW</b><button data-cx="peak">回看 21:00 ${icon('arrow')}</button></div>
+    <div class="cx-plot"><svg role="img" aria-label="从 17 时到次日 8 时，两种滚动报价下的全园充电请求功率"></svg></div>
+    <div class="cx-explain">部分需求移到了后夜。${tm(nightAt)}，仅表计组请求 ${kw(night[0].request,0)}，加预约组为 ${kw(night[1].request,0)}。</div>
+   </div></section>`
+ }
+ function plotRequests(){
+  const svg=root.querySelector('.cx-plot svg')
+  if(!svg||!svg.clientWidth)return
+  const start=17*60,finish=32*60
+  const series=[meter,plan].map(p=>{
+   const frames=D.days.shared[p].frames
+   const points=[[start,reading('shared',p,start).request]]
+   for(const [k,,r] of frames){
+    if(k>finish)break
+    if(k>start&&r!==points.at(-1)[1])points.push([k,r])
+   }
+   return points
+  })
+  const w=svg.clientWidth,h=svg.clientHeight,left=27,right=w-17,bottom=h-25
+  const max=20*Math.ceil(Math.max(...series.flat().map(a=>a[1]))/20)
+  const x=k=>left+(right-left)*(k-start)/(finish-start),y=v=>bottom-(bottom-14)*v/max
+  const ticks=w<430?[17,21,25,32]:[17,21,25,29,32]
+  let content=''
+  for(let v=0;v<=max;v+=20){
+   content+=`<path d="M${left} ${y(v)}H${right}" stroke="#deeaee"/><text x="${left-7}" y="${y(v)+4}" text-anchor="end">${v}</text>`
+  }
+  for(const hr of ticks){
+   const k=hr*60
+   content+=`<text x="${x(k)}" y="${h-5}" text-anchor="middle" font-weight="${k===peakAt?700:400}">${hr===25?'次日 ':''}${tm(k,false)}</text>`
+  }
+  content+=`<path d="M${x(peakAt)} 8V${bottom}" stroke="#4b657a" stroke-dasharray="3 3"/>`
+  for(const i of [1,0]){
+   const arm=i===0?meter:plan,color=i===0?'#506eb2':'#008374'
+   let path=`M${left} ${y(series[i][0][1])}`
+   for(const [k,value] of series[i].slice(1))path+=`H${x(k)}V${y(value)}`
+   content+=`<path d="${path}H${right}" stroke="${color}" fill="none" stroke-width="${mode===arm?2.7:2}" ${i===0?'stroke-dasharray="6 3"':''}/>`
+  }
+  peak.forEach((f,i)=>{
+   const color=i===0?'#506eb2':'#008374'
+   content+=`<circle cx="${x(peakAt)}" cy="${y(f.request)}" r="4" fill="${color}" stroke="white" stroke-width="1.5"/><text x="${x(peakAt)-9}" y="${y(f.request)-4}" text-anchor="end" fill="${color}" font-weight="700">${fmt(f.request,0)}</text>`
+  })
+  svg.innerHTML=content
+ }
+ function caseContext(){
+  const original=$('world').selectedOptions[0].text+' · '+$('policy').selectedOptions[0].text+' · '+tm(state.k)
+  return `<div class="cx-context"><span><strong>独立案例</strong>共享进口受限 · 滚动报价 · R2 车辆 A</span><span>进入前的电网　${original}</span></div>`
+ }
  function panel(ev){
   const active=mode===plan?2:1
-  const head=ev.paired?`<thead><tr><th>同刻对照</th><th class="${active===1?'cx-current':''}">仅表计</th><th class="${active===2?'cx-current':''}">表计 + 预约</th></tr></thead>`:''
+  const head=ev.paired?`<thead><tr><th>${atEnd()?'单车对照':'同刻对照'}</th><th class="${active===1?'cx-current':''}">仅表计</th><th class="${active===2?'cx-current':''}">表计 + 预约</th></tr></thead>`:''
   const rows=ev.rows.map(r=>'<tr>'+r.map((v,i)=>i===0?`<th scope="row">${v}</th>`:`<td class="${ev.paired&&i===active?'cx-current':''}">${v}</td>`).join('')+'</tr>').join('')
   return `<section class="cx-story cx-card" aria-live="polite" aria-atomic="true">
    <div class="cx-info"><span class="cx-actor">${ev.actor}</span><time>${mode==='request'?'流程示意':tm(minute())}</time></div>
@@ -344,7 +410,8 @@ const collaboration=(()=>{
    <div class="cx-body">${ev.text}</div>
    <table aria-label="${ev.paired?'两种反馈方案的同刻对照':'核对项目'}"><caption hidden>${ev.title}</caption>${head}<tbody>${rows}</tbody></table>
    <div class="cx-note">${ev.note}</div>
-   <div class="cx-cta"><button data-cx="${mode==='request'?'see-load':'map'}">${mode==='request'?'查看工业负载回放':'在电网中查看此刻'} ${icon('arrow')}</button></div>
+   <div class="cx-cta"><button data-cx="${mode==='request'?'see-load':'map'}">${mode==='request'?'查看工业负载回放':'在电网中查看此刻'} ${icon('arrow')}</button>
+    ${scope==='home'&&!atEnd()?'<button class="cx-shortcut" data-cx="effects">查看协同效果 '+icon('arrow')+'</button>':''}</div>
   </section>`
  }
  function strip(){
@@ -359,11 +426,16 @@ const collaboration=(()=>{
    <div class="cx-scroller"><div class="cx-ticks" style="--count:${events.length}">${ticks}</div></div>
   </div>`
  }
+ function revealStep(){
+  const sc=root.querySelector('.cx-scroller'),sel=sc.querySelector('[aria-current]')
+  const cell=sel.getBoundingClientRect(),box=sc.getBoundingClientRect()
+  if(cell.left<box.left||cell.right>box.right)sc.scrollLeft+=cell.left-box.left+(cell.width-box.width)/2
+ }
  function render(){
   const ev=scope==='home'?homeEvent():factoryEvent()
   const tabs=[['home','居民电价协同','house'],['plant','工业用电协同','plant']]
-  const heading=scope==='home'?'同一辆车，为什么晚了 4 小时起充？':mode==='load'?'园区进口还有余量，工业专变为何过载？':'工厂怎样申请用电额度？'
-  const detail=scope==='home'?'共享进口受限日　/　R2 车辆 A　/　两种反馈方式对照':mode==='load'?'工业专变受限日　/　造纸厂　/　分区错峰价表':'规划流程　/　尚未接入用量申请与审批'
+  const heading=atEnd()?'21:00 全园充电请求减少 '+kw(peak[0].request-peak[1].request,0):scope==='home'?'同一辆车，为什么晚了 4 小时起充？':mode==='load'?'园区进口还有余量，工业专变为何过载？':'工厂怎样申请用电额度？'
+  const detail=scope==='home'?caseContext():mode==='load'?'<div>独立案例　/　工业专变受限日　/　造纸厂　/　分区错峰价表</div>':'<div>规划流程　/　尚未接入用量申请与审批</div>'
   const focus=root.contains(document.activeElement)?document.activeElement.dataset:null
   const oldScroll=root.querySelector('.cx-scroller')?.scrollLeft||0
   root.className='cx-root cx-'+ev.color
@@ -373,23 +445,21 @@ const collaboration=(()=>{
     <div class="cx-status ${mode==='request'?'cx-demo':''}"><i></i>${mode==='request'?'流程示意':'仿真回放 · KST'}</div>
    </div></div>
    <div class="cx-main cx-wrap">
-    <div class="cx-intro"><div><h1>${heading}</h1><div>${detail}</div></div>
+    <div class="cx-intro"><div><h1>${heading}</h1>${detail}</div>
      <div role="group" class="cx-switch" aria-label="${scope==='home'?'切换反馈方式':'工业协同模式'}">${modes[scope].map(([id,name])=>`<button data-cx="mode" data-i="${id}" aria-pressed="${id===mode}">${name}</button>`).join('')}</div>
     </div>
-    <div class="cx-panels">${diagram(ev)}${panel(ev)}</div>${strip()}
+    <div class="cx-panels">${atEnd()?impact():diagram(ev)}${panel(ev)}</div>${strip()}
    </div>`
   if(focus?.cx){
-   let match=root.querySelector('[data-cx="'+focus.cx+'"]'+(focus.i?'[data-i="'+focus.i+'"]':''))
+   let match=root.querySelector((focus.cx==='jump'?'.cx-tick':'')+'[data-cx="'+focus.cx+'"]'+(focus.i?'[data-i="'+focus.i+'"]':''))
    if(!match||match.disabled)match=root.querySelector('[data-cx="play"]')
    match.focus({preventScroll:true})
   }
-  const sc=root.querySelector('.cx-scroller'),sel=sc.querySelector('[aria-current]')
-  sc.scrollLeft=oldScroll
-  const cell=sel.getBoundingClientRect(),box=sc.getBoundingClientRect()
-  if(cell.left<box.left||cell.right>box.right)sc.scrollLeft+=cell.left-box.left+(cell.width-box.width)/2
+  root.querySelector('.cx-scroller').scrollLeft=oldScroll
+  revealStep()
   observer.disconnect()
-  observer.observe(root.querySelector('.cx-net'))
-  wires(ev)
+  observer.observe(root.querySelector(atEnd()?'.cx-plot':'.cx-net'))
+  if(atEnd())plotRequests();else wires(ev)
   url()
  }
  function stop(){clearInterval(clock);clock=null}
@@ -424,6 +494,11 @@ const collaboration=(()=>{
    return
   }
   if(cx==='prev'||cx==='next')return move(step+(cx==='prev'?-1:1))
+  if(cx==='effects'||cx==='peak'){
+   move(cx==='effects'?homeSteps.length-1:4)
+   d.scrollTop=0
+   return
+  }
   if(cx==='jump')return move(Number(i))
   if(cx==='tab'&&i!==scope){
    scope=i;mode=i==='plant'?'request':plan;move(0)
@@ -456,7 +531,7 @@ const collaboration=(()=>{
   root=document.createElement('div')
   $('content').replaceChildren(root)
   root.onclick=click
-  observer=new ResizeObserver(()=>{if(d.open&&modal==='coord')wires(scope==='home'?homeEvent():factoryEvent())})
+  observer=new ResizeObserver(()=>{if(d.open&&modal==='coord'){revealStep();if(atEnd())plotRequests();else wires(scope==='home'?homeEvent():factoryEvent())}})
   document.documentElement.classList.add('cx-viewing')
   document.addEventListener('visibilitychange',visibility)
   d.addEventListener('keydown',key)

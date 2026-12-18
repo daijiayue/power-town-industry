@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <title>电力小镇 · 园区电网</title>
 <link rel="icon" type="image/svg+xml" href="park/bolt.svg">
-<link rel="stylesheet" href="park/style.css">
+<link rel="stylesheet" href="park/style.css?v=20fc6b78bd">
 </head>
 <body>
 <header><div class="wrap head">
@@ -21,7 +21,8 @@
 </div></header>
 <main class="wrap">
 <div class="topbar">
-<div class="title"><h1 id="title">园区电网</h1><span class="live"><i></i>仿真回放</span><span id="date"></span></div>
+<div class="title"><h1 id="title">园区电网</h1><span class="live"><i></i>仿真回放</span><span id="date"></span>
+<p id="research" hidden>园区通过云边端协同发布分区电价，引导居民自主错峰充电，优先保障工业用电。</p></div>
 <div class="choose">
 <label><i data-icon="calendar"></i><span>场景</span><select id="world" aria-label="运行场景"><option value="shared">共享进口受限</option><option value="ordinary">普通日</option><option value="local">工业专变受限</option></select></label>
 <label><i data-icon="tag"></i><span>电价</span><select id="policy" aria-label="电价方案">
@@ -63,5 +64,5 @@
 <div class="foot"><span>园区当地时间 · KST　／　交流潮流仿真</span><button id="source">数据说明 <i data-icon="arrow"></i></button></div>
 </main>
 <dialog id="dialog" aria-labelledby="dialogTitle"><div class="dhead"><div class="dicon" id="dicon"></div><h2 id="dialogTitle"></h2><button id="close" class="icononly" aria-label="关闭"><i data-icon="close"></i></button></div><div id="content"></div></dialog>
-<script src="park/grid.js"></script><script src="park/map.js"></script><script src="park/app.js"></script>
+<script src="park/grid.js"></script><script src="park/map.js"></script><script src="park/app.js?v=3cf3091062"></script>
 </body></html>

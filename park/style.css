@@ -27,6 +27,29 @@ dialog{width:min(530px,94%);margin:auto;color:var(--text);border:none;border-rad
 .head{height:54px}.topbar{min-height:52px}#stats .block{padding:6px 0}.hero .big{font-size:25px;margin:2px 0}.barrow{margin:4px 0}.composition{grid-template-columns:85px 1fr}.parts .row{margin:4px 0}#side{padding-block:10px}#stats h3{margin:0 0 4px}.maptools{padding-top:7px}#plots{height:60px}#labels div:nth-child(n+3){height:32px}#track{height:118px}#timecard{padding-block:7px}#legend{margin-top:7px}.statrow{padding:2px 0}.hero .track{margin:6px 0}.tip{margin-top:5px;padding:8px 9px}#mapkey{padding-bottom:6px}.foot{padding:5px 0}:root{--height:clamp(386px,calc(100dvh - 353px),466px)}
 }
 
+/* One-sentence research context on the grid overview only. */
+.topbar:has(#research:not([hidden])){padding-block:11px;min-height:0}
+.title:has(#research:not([hidden])){row-gap:4px;min-width:0}
+#research{flex-basis:100%;color:#496479;line-height:1.5;font-size:14px}
+@media(max-width:1190px){#research{font-size:13px}}
+@media(min-width:951px) and (max-height:950px){
+ .topbar:has(#research:not([hidden])){padding-block:9px}
+ .title:has(#research:not([hidden])){row-gap:2px}
+ #research{font-size:13px}
+}
+@media(min-width:951px) and (max-height:810px){
+ .topbar:has(#research:not([hidden])){padding-block:7px}
+}
+@media(min-width:791px) and (max-width:950px){
+ .topbar:has(#research:not([hidden])){flex-wrap:wrap;gap:8px}
+ .title:has(#research:not([hidden])){width:100%}
+}
+@media(max-width:790px){
+ .title:has(#research:not([hidden])){width:100%}
+ .topbar:has(#research:not([hidden])){padding-block:9px}
+ #research{font-size:12.5px}
+}
+
 /* Full-screen replay of the coordination process. All styles stay within the subview. */
 html.cx-viewing{overflow:hidden}
 #dialog.coord-page{margin:0;inset:0;max-width:none;max-height:none;width:100%;height:100dvh;overflow:auto;overscroll-behavior:contain;border-radius:0;background:#f2f6f9;box-shadow:none}
@@ -270,3 +293,88 @@ html.cx-viewing{overflow:hidden}
  .cx-key{gap:7px}
 }
 @media(prefers-reduced-motion:reduce){.cx-pulse{display:none}}
+
+/* The case is independent from the caller's map and selection. */
+.cx-context{display:flex;align-items:center;flex-wrap:wrap;gap:5px 14px}
+.cx-context strong{display:inline-block;background:#dfefed;color:#006e65;font-size:12px;font-weight:650;border-radius:5px;padding:2px 7px;margin-right:8px;vertical-align:1px}
+.cx-context span:first-child{color:#2f5066}
+.cx-context span+span{border-left:1px solid #cddbe4;padding-left:14px}
+.cx-cta{justify-content:space-between;gap:5px}
+.cx-cta .cx-shortcut{background:#e7f6f2;padding:7px 12px;border-radius:8px}
+.cx-cta .cx-shortcut:hover{background:#d8eee9;text-decoration:none}
+.cx-cta:has(.cx-shortcut){padding-top:10px}
+.cx-impact-key,.cx-line-key,.cx-pair,.cx-plot-top{display:flex;align-items:center}
+.cx-impact-key{gap:16px;color:#4d6275;font-size:13px}
+.cx-line-key{gap:6px}
+.cx-line-key:before{content:"";width:19px;border-top:3px solid #008374}
+.cx-only:before{border-top:3px dashed #506eb2}
+.cx-only{color:#3b5896}
+.cx-both{color:#006f62}
+.cx-line-key.chosen{font-weight:700}
+.cx-result{flex:1;display:flex;flex-direction:column;padding:clamp(15px,2.2dvh,24px) clamp(16px,1.9vw,29px);gap:clamp(10px,1.8dvh,21px)}
+.cx-readings{display:grid;grid-template-columns:1fr 1.12fr;gap:16px;color:#465e73}
+.cx-readings>div+div{border-left:1px solid var(--border);padding-left:clamp(16px,2.5vw,45px)}
+.cx-pair{font-size:clamp(18px,1.48vw,23px);gap:10px;white-space:nowrap;line-height:1.4;margin-top:4px}
+.cx-pair b:first-child{color:#4160a0}
+.cx-pair b:last-child{color:#007365}
+.cx-pair svg{width:20px;height:20px;color:#8193a5}
+.cx-explain{font-size:clamp(13px,1.03vw,15px);color:#415970;line-height:1.65}
+.cx-plot-top{justify-content:space-between;gap:5px;border-top:1px solid #e4edf2;padding-top:clamp(11px,1.9vh,20px)}
+.cx-plot-top button{font-size:13px;font-weight:600;color:var(--a)}
+.cx-plot-top button:hover{text-decoration:underline;text-underline-offset:4px}
+.cx-plot{position:relative;flex:1;min-height:132px}
+.cx-plot svg{position:absolute;width:100%;height:100%;display:block;inset:0;font-size:12px;fill:#4e6477}
+.cx-result .cx-explain:last-child{font-size:13px;color:var(--dim)}
+@media(max-width:1140px){
+ .cx-readings{font-size:13px;gap:8px}
+ .cx-readings>div+div{padding-left:12px}
+ .cx-pair{font-size:16px;gap:6px}
+ .cx-pair svg{width:15px;height:15px}
+ .cx-result{gap:12px}
+ .cx-cta button{font-size:13px}
+ .cx-impact-key{gap:10px;font-size:12px}
+}
+@media(min-width:791px) and (max-width:960px){
+ .cx-pair{font-size:14px;gap:4px}
+ .cx-pair svg{width:11px}
+ .cx-context{gap:4px}
+ .cx-context span+span{border:0;padding:0;width:100%}
+ .cx-cta .cx-shortcut{padding:5px 8px}
+ .cx-impact .cx-caption{padding-inline:14px}
+}
+@media(min-width:961px) and (max-height:810px){
+ .cx-result{padding-block:14px;gap:10px}
+ .cx-plot-top{padding-top:10px}
+ .cx-story:has(.cx-shortcut){gap:9px}
+ .cx-panels{min-height:clamp(403px,calc(100dvh - 290px),540px)}
+}
+@media(max-width:790px){
+ .cx-context{gap:4px}
+ .cx-context span+span{border-left:none;padding:0;width:100%}
+ .cx-impact .cx-caption{min-height:45px}
+ .cx-plot{min-height:155px}
+ .cx-result{padding:14px;gap:10px}
+ .cx-plot-top{padding-top:11px}
+ .cx-cta .cx-shortcut{padding:5px 8px}
+}
+@media(max-width:540px){
+ .cx-readings{display:flex;flex-direction:column;gap:7px}
+ .cx-readings>div{display:flex;align-items:center;justify-content:space-between}
+ .cx-readings>div+div{border:0;padding:0}
+ .cx-pair{font-size:15px;margin-top:0;gap:5px}
+ .cx-explain,.cx-result .cx-explain:last-child{font-size:12px}
+ .cx-impact .cx-caption{padding:9px 12px;gap:6px}
+ .cx-impact-key{font-size:11px;gap:8px}
+ .cx-line-key{gap:4px}
+ .cx-line-key:before{width:13px;border-top-width:2px}
+ .cx-plot-top{font-size:13px}
+ .cx-plot-top button{gap:3px;font-size:12px}
+ .cx-plot svg{font-size:11px}
+ .cx-cta button{font-size:12px;gap:4px}
+}
+@media(max-width:375px){
+ .cx-pair{font-size:13px;gap:4px}
+ .cx-result{padding:12px}
+ .cx-impact .cx-caption b,.cx-readings,.cx-plot-top{font-size:12px}
+ .cx-impact .cx-caption{padding-inline:9px}
+}
