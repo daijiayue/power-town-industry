@@ -111,7 +111,7 @@ function timeline(){
  const jumps=state.world==='local'?[[1065,'17:45 突增前'],[1080,'18:00 突增'],[1110,'18:30 恢复'],[1500,'次日 01:00']]:[[1020,'17:00 高峰'],[1260,'21:00 前夜'],[1440,'跨午夜'],[1500,'01:00 后夜']]
  $('jumps').innerHTML=jumps.map(([k,l])=>'<button data-jump="'+k+'">'+l+'</button>').join('')
 }
-function link(){return '#'+[state.view,state.world,state.policy,state.k].join('/')+(modal==='coord'?'/coord/'+state.collab:'')}
+function link(){return '#'+[state.view,state.world,state.policy,state.k].join('/')+(modal==='coord'?'/coord/'+collaboration.route():'')}
 function url(){if(location.hash!==link())history.replaceState(null,'',link())}
 function draw(force=false){
  const k=state.k,prev=stage
@@ -158,67 +158,343 @@ function changeView(view,explain=true){
  M.zoom('fit');apply({view,scope:view,asset:null})
  if(view!=='grid'&&explain&&changed)openModal(view)
 }
-function gotoCoord(scope){state.collab=scope==='plant'?'plant':'home';openModal('coord')}
 const d=$('dialog')
-function issueNote(item){
- if(!item)return '不上传'
- if(item.status==='sparse')return '未披露'
- if(item.status==='missing')return '暂无记录'
- return fmt(item.kwh,3)+' kWh'
-}
-function card(label,heading,body,tone=''){
- return '<article class="step '+tone+'"><span>'+label+'</span><h3>'+heading+'</h3>'+body+'</article>'
+// Scoped replay: no mutation of the map, its clock or its current scenario on entry.
+const collaboration=(()=>{
+ const sample={"rolling_meter":{"grid_kwh":8.64,"need_kwh":8.64,"U_kwh":0.0,"actual_fee":5.184,"power":{"1260":2.753906,"1275":3.164062,"1500":0}},"rolling_plan":{"grid_kwh":8.64,"need_kwh":8.64,"U_kwh":0.0,"actual_fee":5.184,"power":{"1260":0,"1275":0,"1500":6.0}},"reserved":18.0}
+ const meter='rolling_meter', plan='rolling_plan'
+ const homeSteps=[[1065,'区域上报'],[1065,'云端报价'],[1080,'价表生效'],[1087,'到站锁价'],[1260,'前夜充电'],[1275,'电量反馈'],[1500,'后夜充电'],[1927,'离站结算']]
+ const plantSteps=[[1065,'平稳运行'],[1080,'负荷突增'],[1109,'局部越限'],[1110,'恢复正常']]
+ const concept=[[0,'用量申请'],[0,'本地核验'],[0,'园区协调'],[0,'反馈执行']]
+ const modes={home:[[meter,'仅表计反馈'],[plan,'表计 + 预约反馈']],plant:[['request','用量申请示意'],['load','负载回放']]}
+ const valley=s=>s==='early'?'21:00–01:00':'01:00–05:00'
+ const unit=(n,u,dec=2)=>fmt(n,dec)+' '+u
+ const kw=(v,n=2)=>unit(v,'kW',n)
+ const exposed=a=>a.status==='observed'?unit(a.kwh,'kWh',3):a.status==='sparse'?'未披露':'暂无记录'
+ let root,scope,mode,step,clock=null,observer
+ const timeline=()=>scope==='home'?homeSteps:mode==='load'?plantSteps:concept
+ const route=()=>[scope,step,mode].join('/')
+ const minute=()=>timeline()[step][0]
+ function reading(world,p,k){
+  const day=D.days[world][p]
+  const [,idx,request,pre,limit]=day.frames.findLast(a=>a[0]<=k)
+  const ac=D.flow[idx],v=ac.v
+  return {v,ac,request,pre,limit,s:day.signal.findLast(a=>a[0]<=k)}
+ }
+ function pair(p,k){
+  const record=fb.exampleA[p],bill=sample[p],now=reading('shared',p,k)
+  const pub=fb.issues.shared[p][71],last=fb.issues.shared[p][85]
+  return {...now,bill,record,pub,last,extra:p===plan}
+ }
+ function homeEvent(){
+  const k=minute(),a=pair(mode,k),{v,s,pub,limit,bill,record,last,extra}=a
+  const win=valley(record.menu),time=tm(record.first)
+  const two=[pair(meter,k),pair(plan,k)]
+  const rows=(...args)=>args.map(([key,get])=>[key,...two.map(get)])
+  const cost=d=>unit(d.bill.actual_fee,'元',3)
+  const evPower=d=>kw(d.bill.power[k],3)
+  const electricity=d=>unit(d.bill.grid_kwh,'kWh')
+  const planTime=d=>tm(d.record.first)
+  const r2charge=d=>exposed(d.last.meter.R2)
+  const e=[
+   {color:'up',title:'区域向云端上报了什么？',lane:'区域汇总',actor:'边端 → 云端',
+    text:extra?'表计记录已发生的充电。加上预约汇总后，云端还能提前看到 R2 在 21:00–21:15 的计划平均功率为 '+kw(sample.reserved,0)+'。':'云端只收到上一个完整窗口的区域表计信息。已预约、还没开始充电的车辆，不会体现在这份实测电量中。',
+    note:'少于 3 户的窗口不披露数值。车辆 A 此时还没到站，上报内容不含车主身份。',
+    rows:rows(['R2 表计 17:30–17:45',d=>exposed(d.pub.meter.R2)],['R2 计划 21:00–21:15',d=>d.extra?kw(sample.reserved,0):'不上报'])},
+   {color:'down',title:'云端为两区发布分时价表',lane:'发布价表',actor:'云端 → 边端',
+    text:'云端结合工厂用电预测、园区进口上限和区域反馈选择价表。本次两区都收到'+money[record.menu]+'方案，15 分钟后生效。',
+    note:'前夜低价从 21:00 持续至次日 01:00。云端综合全天多个窗口报价，单个窗口不能决定结果。',
+    rows:rows(['R1 低价时段',d=>valley(d.pub.shapes.R1)],['R2 低价时段',d=>valley(d.pub.shapes.R2)])},
+   {color:'down',title:'新到站车辆开始使用新价表',lane:'价表生效',actor:'边端 → 终端',
+    text:'17:45 发布的价表现已生效。两种方案此时都是高价，区别在于今晚从几点开始降价。',
+    note:'17:00–21:00 为高价，低谷持续 4 小时，其他时段为 1.00 元/度。已预约车辆沿用原价表。',
+    rows:rows(['18:00 电价',d=>unit(d.s[2],'元/度')],['低价开始',d=>d.record.menu==='early'?'21:00':'次日 01:00'],['低谷电价',()=> '0.60 元/度'])},
+   {color:'act',title:'车辆 A 锁价，选择起充时间',lane:'选择起点',actor:'终端自主决策',
+    text:'车辆 A 在 R2 接入，需要从电网取电 '+unit(bill.need_kwh,'kWh')+'。它锁定到站时的整张价表，在离站前选费用最低的连续充电方案，同价选最早。',
+    note:'本次由程序选时。规划中的居民侧大模型将结合分时电价、车辆需求及已有数据，选择预计费用最低的启动方案。',
+    rows:rows(['到站电价',d=>unit(d.s[2],'元/度')],['计划起充',d=>tm(d.record.start)],['离站截止',d=>tm(d.record.deadline)])},
+   {color:'act',title:extra?'前夜开始，车辆 A 继续等待':'前夜开始，车辆 A 开始充电',lane:'请求与供电',actor:'终端 → 电网',
+    text:'若满足全部请求，园区将进口 '+kw(a.pre)+'，超过 '+kw(limit,0)+' 上限。系统按比例降低充电功率，将实际进口控制在 '+kw(v[0])+'。',
+    note:'全园请求包含两区所有车辆。图中 R2 单独跟踪车辆 A，其他车辆也可能在充电。',
+    rows:rows(['全园充电请求',d=>kw(d.request,0)],['全园充电实供',d=>kw(d.v[6])],['车辆 A 实供',evPower])},
+   {color:'up',title:'已用电量回到云端',lane:'表计反馈',actor:'边端 → 云端',
+    text:'21:00–21:15 窗口结束。区域把实际充电量汇总后上报，供下一轮报价使用。之前锁定的车辆仍按原价表充电。',
+    note:'这里显示 15 分钟累计电量（kWh）。图中电网一栏显示 21:15 这一分钟的功率（kW）。',
+    rows:rows(['R1 实测电量',d=>exposed(d.last.meter.R1)],['R2 实测电量',r2charge],['A 原定起充',d=>tm(d.record.start)])},
+   {color:'act',title:extra?'后夜低价生效，车辆 A 起充':'后夜到来，车辆 A 已充完',lane:'按约供电',actor:'终端 → 电网',
+    text:extra?'此时 R2 给新到站车辆的报价为 '+unit(s[2],'元/度')+'。车辆 A 仍按 18:07 锁定的后夜价表，以 0.60 元/度开始充电。':'车辆 A 在前夜低谷已经完成充电。切换到「表计 + 预约反馈」，可看到同一辆车在此刻才开始取电。',
+    note:'同一辆车在两种回放中首次得电相差 4 小时。已锁定的分时价表跨午夜继续有效。',
+    rows:rows(['首次得电',planTime],['车辆 A 实供',evPower],['A 锁定表此刻电价',d=>d.record.menu==='late'?'0.60 元/度':'1.00 元/度'])},
+   {color:'act',title:'到了截止时间，车充够了吗？',lane:'核对电量',actor:'终端结算',
+    text:'车辆 A 在'+time+'开始充电。尽管两个方案的起充时间不同，它们都在截止前满足了这辆车的需求，实付电费也相同。',
+    note:'账单只对应 R2 的车辆 A。云端接收区域汇总，不能从反馈中读到这张个人账单。',
+    rows:rows(['A 网侧取电',electricity],['A 未满足电量',d=>unit(d.bill.U_kwh,'kWh')],['A 实付电费',cost])}
+  ][step]
+  const reporting=step===5
+  const region=(i,id)=>step===0?(extra?'21:00 计划 '+(id==='R2'?kw(sample.reserved,0):'未披露'):'表计 '+exposed(pub.meter[id])):step===5?exposed(last.meter[id]):step===1?money[pub.shapes[id]]:step<=3?money[s[i+2]]:('充电 '+kw(v[i+6]))
+  const charging=i=>s[i+4]+' 辆接入 · '+s[i+6]+' 辆充电'
+  const vehicle=step===2?win:step<3||reporting?charging(2):step===3?time+' 起充':step===7?'已完成 · '+unit(bill.grid_kwh,'kWh'):k<record.first?'等待 '+time:bill.power[k]>0?'实供 '+kw(bill.power[k],3):'充电完成'
+  const base=step===0?(extra?'接收表计与预约汇总':'仅接收表计汇总'):step===1?'新报价 18:00 生效':step===5?'接收 21:00–21:15 电量':'进口上限 '+kw(limit,0)
+  const nodes=[
+   ['c','cloud','园区能源管理中心',base],
+   ['r1','edge','R1 居民区',region(1,'R1')],['r2','edge','R2 居民区',region(2,'R2')],
+   ['e1','cars',step===2?'R1 新到站价表':'R1 充电车辆',step===2?valley(pub.shapes.R1):charging(1)],['e2','car',step===2?'R2 新到站价表':step<3||reporting?'R2 充电车辆':'R2 · 车辆 A',vehicle],
+   ['g','grid','园区电网','进口 '+kw(v[0])+' / '+kw(limit,0)]
+  ]
+  const active=[['r1c','r2c'],['cr1','cr2'],['r1e1','r2e2'],[],['e1g','e2g'],['r1c','r2c','e1r1','e2r2'],['e1g','e2g'],[]][step]
+  if((step===4||step===6)&&!bill.power[k])active.pop()
+  const focus=step===3||step===7?['e2']:[]
+  return {...e,nodes,active,focus,paired:true}
+ }
+ function factoryEvent(){
+  if(mode==='request'){
+   const [title,lane,actor,text,rows,active]=[
+    ['工厂提出用电需求','提交申请','终端 → 边端','工厂根据生产计划，申报预计用电时段、所需功率以及需要优先保障的工序。',[['申请方','造纸厂'],['申请内容','用电时间、功率、优先级']],['e1r1']],
+    ['工业区先核对本地容量','核验结果','边端 → 云端','工业区检查专线电流和专用变压器负载，把本地能否承载这笔需求的信息交给园区。',[['工业专线','20 kV'],['工业专变','1,000 kVA']],['r1c']],
+    ['园区核对共享进口额度','反馈额度','云端 → 边端','云端结合本地核验结果、其他区域用电及园区进口上限，向工业区反馈可用时段和额度。',[['园区边界','共享进口上限'],['局部边界','专线、专变承载能力']],['cr1']],
+    ['工厂收到反馈，安排生产','返回工厂','边端 → 终端','工业区将核验过的额度传达给工厂。若无法满足原申请，可由工厂调整可移动的工序，再次申报。',[['接收方','造纸厂'],['后续动作','确认计划或重新申请']],['r1e1']]
+   ][step]
+   return {color:step<2?'up':'down',title,lane,actor,text,rows,active,focus:[],note:'用量申请尚未接入仿真。切换「负载回放」可查看同一园区已有的设备读数。',
+    nodes:[['c','cloud','园区能源管理中心','统筹共享进口额度'],['r1','edge','工业区能源管理','核对专线与专变容量'],['e1','factory','造纸厂','申报生产用电需求'],['g','grid','园区电网','工业专线与专变供电']]}
+  }
+  const {v,ac,limit}=reading('local','static_el',minute()),t=ac.trafo[1][0],l=ac.line[0][0]
+  const title=['专线和专变能承载当前负荷','工厂负荷上升，专变越限','园区有余量，专变仍过载','突增结束，专变恢复正常'][step]
+  const text=['造纸厂由独立的工业专线和专变供电，与两个居民区共用一个园区进口。两处容量需要分开核对。',
+   '设定的厂端负荷突增开始。工业专变负载率超过 100%，同时园区进口仍有 '+kw(limit-v[0])+' 余量。',
+   '居民充电不经过工业专变。即使降低居民充电功率，也不能直接解除这台专变的过载。',
+   '厂端负荷随设定波形回落，专变负载率降至 '+fmt(t)+'%。这次恢复来自突增结束，未执行用量审批或调度。'][step]
+  return {title,text,actor:'电网状态核对',color:t>100?'warn':'up',lane:'供电状态',active:[],focus:t>100?['e1']:['g'],
+   rows:[['园区进口余量',kw(limit-v[0])],['工业专线负载率',fmt(l)+'%'],['工业专变负载率',fmt(t)+'%']],
+   note:'厂端突增为设定的压力场景。图中读数来自潮流仿真，仅反映设备状态。',
+   nodes:[['c','grid','园区共享进口',kw(v[0])+' / '+kw(limit,0)],['r1','cable','20 kV 工业专线','负载率 '+fmt(l)+'%'],['e1','trans','工业专变 · 1,000 kVA','负载率 '+fmt(t)+'%'],['g','factory','造纸厂','用电 '+kw(v[2])]]}
+  }
+ // Inline line art, visually consistent across live readings and the proposed workflow.
+ const paths={
+  cloud:'M12 29H9a7 7 0 0 1 1-14 11 11 0 0 1 21 1 7 7 0 0 1 1 13h-4 M13 22h14v6H13zM13 28h14v6H13zM16 25h1m-1 6h1',
+  cable:'M8 34V6m24 28V6M4 10h8m16 0h8M4 17h8m16 0h8M8 10q12 10 24 0M8 17q12 10 24 0M4 34h8m16 0h8',
+  edge:'M5 20h30v11H5zM9 25h1m4 0h1m9 0h6M9 31v3m22-3v3M20 20v-5m-4-2q4-4 8 0M12 9q8-8 16 0',
+  cars:'M6 23v-3l5-8h17l5 8v9H6zM6 20h27M10 24h3m13 0h3M9 29v3h4v-3m13 0v3h4v-3M3 16l4 2m26 0 4-2',
+  car:'M4 30V20l4-7h13l4 7v10H4zM4 20h21M8 24h2m9 0h2M7 30v3m14-3v3M29 30h7V7h-8v9m0 8h-3m8-14-2 4h2l-2 4',
+  factory:'M4 33V17l10-6v7l10-6v7l4-1 1-12h5l2 27ZM9 24h4v4H9zM19 24h4v4h-4zM29 24h2v4h-2z',
+  trans:'M4 13h32v17H4zM7 30v4h5v-4m15 0v4h5v-4M9 13V6m11 7V6m11 7V6M7 9h4m7 0h4m7 0h4M9 18v7m5-7v7m5-7v7m5-7v7m5-7v7',
+  grid:'M11 35 20 4l9 31M7 12h26l-13-8zM4 22h32l-12-5h-8zM15 22l13 12m-3-12L12 34M7 12v3m26-3v3M4 22v4m32-4v4'
+ }
+ function art(type){
+  return `<svg aria-hidden="true" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"><path d="${paths[type]}"/></svg>`
+ }
+ const links=[['c','r1'],['c','r2'],['r1','e1'],['r2','e2'],['e1','g'],['e2','g']]
+ function diagram(ev){
+  const industrial=scope==='plant',sim=mode==='load'
+  const layers=sim?[['园区','PARK'],['专线','LINE'],['专变','TRAFO'],['工厂','LOAD']]:[['云端','CLOUD'],['边端','EDGE'],['终端','END'],['电网','GRID']]
+  const node=([id,type,name,desc])=>{
+   const lit=ev.focus.includes(id)||ev.active.some(k=>k.includes(id))
+   return `<div data-node="${id}" class="cx-node ${lit?'cx-lit':''}"><i>${art(type)}</i><div><b>${name}</b><small>${desc}</small></div></div>`
+  }
+  const zones=[['c'],['r1','r2'],['e1','e2'],['g']]
+  const network=layers.map(([title,en],i)=>{
+   const cells=ev.nodes.filter(n=>zones[i].includes(n[0])).map(node).join('')
+   return `<div class="cx-level"><div class="cx-rail"><b>${title}</b><small>${en}</small></div><div class="cx-tier">${cells}</div></div>`
+  }).join('')
+  return `<section class="cx-canvas cx-card" aria-label="${sim?'供电状态':'协同路径'}">
+    <div class="cx-caption"><b>${sim?'园区与局部状态':industrial?'用量申请路径':'云边端协同路径'}</b>
+    <div class="cx-key">${sim?'<span class="cx-warn">设备越限</span>':'<span class="cx-up">上报</span><span class="cx-down">下发</span>'+(industrial?'':'<span class="cx-act">执行</span>')}</div></div>
+    <div class="cx-net ${industrial?'cx-single':''}"><svg class="cx-lines" aria-hidden="true"></svg>${network}</div>
+   </section>`
+ }
+ // Geometry is measured within this panel so arrows follow the cards on resize.
+ function wires(ev){
+  const net=root.querySelector('.cx-net')
+  if(!net||net.clientWidth===0)return
+  const bounds=net.getBoundingClientRect(),svg=net.querySelector('.cx-lines')
+  const locationOf=id=>{
+   const b=net.querySelector('[data-node="'+id+'"]')?.getBoundingClientRect()
+   return b&&{x:b.left+b.width/2-bounds.left,top:b.top-bounds.top,bottom:b.bottom-bounds.top}
+  }
+  let content='<defs><marker id="cx-head" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path fill="currentColor" d="M0 0L8 4L0 8Z"/></marker></defs>'
+  let label=null
+  for(const [a,b] of links){
+   const first=locationOf(a),next=locationOf(b)
+   if(!first||!next)continue
+   const up=ev.active.includes(b+a),on=up||ev.active.includes(a+b)
+   const gap=scope==='home'?Math.min(67,first.x*.23):0
+   const x=first.x+(a==='c'?(b==='r1'?-gap:gap):0),y=first.bottom+2
+   const X=next.x+(b==='g'?(a==='e1'?-gap:gap):0),Y=next.top-2,mid=(Y+y)/2
+   const path=up?`M${X} ${Y}V${mid+5} Q${X} ${mid} ${X+Math.sign(x-X)*6} ${mid} H${x-Math.sign(x-X)*6} Q${x} ${mid} ${x} ${mid-5} V${y}`
+               :`M${x} ${y}V${mid-5} Q${x} ${mid} ${x+Math.sign(X-x)*6} ${mid} H${X-Math.sign(X-x)*6} Q${X} ${mid} ${X} ${mid+5} V${Y}`
+   content+=`<path class="cx-wire ${on?'cx-on':''}" d="${path}" ${on?'marker-end="url(#cx-head)"':''}/>`
+   if(on){
+    content+=`<path class="cx-pulse" d="${path}"/>`
+    const center=locationOf('c').x
+    if(!label)label=[center+(scope==='plant'?54:0),mid]
+   }
+  }
+  if(label){
+   const [x,y]=label
+   content+=`<rect x="${x-40}" y="${y-11}" width="80" height="22" rx="8" fill="#f5fafc"/><text x="${x}" y="${y+4}" text-anchor="middle" fill="currentColor" font-size="12" font-weight="650">${ev.lane}</text>`
+  }
+  svg.innerHTML=content
+ }
+ function panel(ev){
+  const active=mode===plan?2:1
+  const head=ev.paired?`<thead><tr><th>同刻对照</th><th class="${active===1?'cx-current':''}">仅表计</th><th class="${active===2?'cx-current':''}">表计 + 预约</th></tr></thead>`:''
+  const rows=ev.rows.map(r=>'<tr>'+r.map((v,i)=>i===0?`<th scope="row">${v}</th>`:`<td class="${ev.paired&&i===active?'cx-current':''}">${v}</td>`).join('')+'</tr>').join('')
+  return `<section class="cx-story cx-card" aria-live="polite" aria-atomic="true">
+   <div class="cx-info"><span class="cx-actor">${ev.actor}</span><time>${mode==='request'?'流程示意':tm(minute())}</time></div>
+   <h2>${ev.title}</h2>
+   <div class="cx-body">${ev.text}</div>
+   <table aria-label="${ev.paired?'两种反馈方案的同刻对照':'核对项目'}"><caption hidden>${ev.title}</caption>${head}<tbody>${rows}</tbody></table>
+   <div class="cx-note">${ev.note}</div>
+   <div class="cx-cta"><button data-cx="${mode==='request'?'see-load':'map'}">${mode==='request'?'查看工业负载回放':'在电网中查看此刻'} ${icon('arrow')}</button></div>
+  </section>`
+ }
+ function strip(){
+  const events=timeline()
+  const ticks=events.map(([k,text],i)=>`<button data-cx="jump" data-i="${i}" class="cx-tick ${i<step?'cx-past':''}" ${step===i?'aria-current="step"':''}>
+   <small>${mode==='request'?'环节 '+pad(i+1):tm(k)}</small><i></i><b>${text}</b></button>`).join('')
+  return `<div class="cx-player cx-card" role="group" aria-label="关键事件回放">
+   <div class="cx-controls"><div><button data-cx="prev" aria-label="上一步" title="上一步" ${step===0?'disabled':''}>${icon('prev')}</button>
+    <button data-cx="play" aria-label="${clock?'暂停':'播放'}" title="${clock?'暂停':'自动播放'}">${icon(clock?'pause':'play')}</button>
+    <button data-cx="next" aria-label="下一步" title="下一步" ${step===events.length-1?'disabled':''}>${icon('next')}</button></div>
+    <span>第 ${step+1} / ${events.length} 步</span></div>
+   <div class="cx-scroller"><div class="cx-ticks" style="--count:${events.length}">${ticks}</div></div>
+  </div>`
+ }
+ function render(){
+  const ev=scope==='home'?homeEvent():factoryEvent()
+  const tabs=[['home','居民电价协同','house'],['plant','工业用电协同','plant']]
+  const heading=scope==='home'?'同一辆车，为什么晚了 4 小时起充？':mode==='load'?'园区进口还有余量，工业专变为何过载？':'工厂怎样申请用电额度？'
+  const detail=scope==='home'?'共享进口受限日　/　R2 车辆 A　/　两种反馈方式对照':mode==='load'?'工业专变受限日　/　造纸厂　/　分区错峰价表':'规划流程　/　尚未接入用量申请与审批'
+  const focus=root.contains(document.activeElement)?document.activeElement.dataset:null
+  const oldScroll=root.querySelector('.cx-scroller')?.scrollLeft||0
+  root.className='cx-root cx-'+ev.color
+  root.innerHTML=`<div class="cx-top"><div class="cx-head cx-wrap">
+    <div class="cx-identity"><button data-cx="back" aria-label="返回电网" title="返回电网 (Esc)">${icon('back')}<span>返回电网</span></button><b>云边端协同</b></div>
+    <div class="cx-tabs" role="group" aria-label="协同场景">${tabs.map(([id,name,pic])=>`<button data-cx="tab" data-i="${id}" aria-pressed="${id===scope}">${icon(pic)}${name}</button>`).join('')}</div>
+    <div class="cx-status ${mode==='request'?'cx-demo':''}"><i></i>${mode==='request'?'流程示意':'仿真回放 · KST'}</div>
+   </div></div>
+   <div class="cx-main cx-wrap">
+    <div class="cx-intro"><div><h1>${heading}</h1><div>${detail}</div></div>
+     <div role="group" class="cx-switch" aria-label="${scope==='home'?'切换反馈方式':'工业协同模式'}">${modes[scope].map(([id,name])=>`<button data-cx="mode" data-i="${id}" aria-pressed="${id===mode}">${name}</button>`).join('')}</div>
+    </div>
+    <div class="cx-panels">${diagram(ev)}${panel(ev)}</div>${strip()}
+   </div>`
+  if(focus?.cx){
+   let match=root.querySelector('[data-cx="'+focus.cx+'"]'+(focus.i?'[data-i="'+focus.i+'"]':''))
+   if(!match||match.disabled)match=root.querySelector('[data-cx="play"]')
+   match.focus({preventScroll:true})
+  }
+  const sc=root.querySelector('.cx-scroller'),sel=sc.querySelector('[aria-current]')
+  sc.scrollLeft=oldScroll
+  const cell=sel.getBoundingClientRect(),box=sc.getBoundingClientRect()
+  if(cell.left<box.left||cell.right>box.right)sc.scrollLeft+=cell.left-box.left+(cell.width-box.width)/2
+  observer.disconnect()
+  observer.observe(root.querySelector('.cx-net'))
+  wires(ev)
+  url()
+ }
+ function stop(){clearInterval(clock);clock=null}
+ function toggle(){
+  if(clock)stop()
+  else{
+   if(step===timeline().length-1)step=0
+   clock=setInterval(()=>{
+    step++
+    if(step===timeline().length-1)stop()
+    render()
+   },7500)
+  }
+  render()
+ }
+ function move(i){
+  stop()
+  step=Math.max(0,Math.min(i,timeline().length-1))
+  render()
+ }
+ function click(e){
+  const button=e.target.closest('[data-cx]')
+  if(!button)return
+  const {cx,i}=button.dataset
+  if(cx==='back')return close()
+  if(cx==='play')return toggle()
+  if(cx==='map'){
+   const plant=scope==='plant',view=plant?'plant':'home',k=minute()
+   close()
+   apply({view,scope:view,world:plant?'local':'shared',policy:plant?'static_el':mode,k,asset:null})
+   M.zoom('fit')
+   return
+  }
+  if(cx==='prev'||cx==='next')return move(step+(cx==='prev'?-1:1))
+  if(cx==='jump')return move(Number(i))
+  if(cx==='tab'&&i!==scope){
+   scope=i;mode=i==='plant'?'request':plan;move(0)
+  }else if((cx==='mode'&&i!==mode)||cx==='see-load'){
+   mode=cx==='see-load'?'load':i
+   move(scope==='plant'?0:step)
+  }
+ }
+ function visibility(){if(document.hidden&&clock){stop();render()}}
+ function key(e){
+  if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+   e.preventDefault();move(step+(e.key==='ArrowRight'?1:-1))
+  }else if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();toggle()}
+ }
+ function leave(){
+  stop();observer.disconnect()
+  document.removeEventListener('visibilitychange',visibility)
+  d.removeEventListener('keydown',key)
+  document.documentElement.classList.remove('cx-viewing')
+  root.remove()
+ }
+ function open(section,at,choice){
+  scope=section==='plant'?'plant':'home'
+  const defaultMode=scope==='plant'?'request':state.policy===meter?meter:plan
+  mode=modes[scope].some(([key])=>key===choice)?choice:defaultMode
+  if(at==='legacy'&&scope==='plant'&&state.world==='local')mode='load'
+  step=at==='legacy'&&mode!=='request'?Math.max(0,timeline().findLastIndex(([k])=>k<=state.k)):Number(at)||0
+  if(!Number.isInteger(step)||step<0||step>=timeline().length)step=0
+  root=document.createElement('div')
+  $('content').replaceChildren(root)
+  root.onclick=click
+  observer=new ResizeObserver(()=>{if(d.open&&modal==='coord')wires(scope==='home'?homeEvent():factoryEvent())})
+  document.documentElement.classList.add('cx-viewing')
+  document.addEventListener('visibilitychange',visibility)
+  d.addEventListener('keydown',key)
+  render()
+ }
+ return {open,route,leave}
+})()
+
+function gotoCoord(scope,step,mode){
+ pause()
+ if(step===undefined)history.pushState(null,'',link())
+ modal='coord'
+ d.className='coord-page'
+ $('dialogTitle').textContent='云边端协同过程'
+ collaboration.open(scope,step,mode)
+ if(!d.open)d.showModal()
+ d.scrollTop=0
 }
 const tariffText='<div class="tariffs"><b>高峰　17:00–21:00</b><span>1.40 元/度</span><b>前夜谷　21:00–次日 01:00</b><span>0.60 元/度</span><b>后夜谷　01:00–05:00</b><span>0.60 元/度</span></div><p>每张分时价表只设一个低谷，其余非高峰时段为 1.00 元/度。固定价全天 1.00 元/度。</p>'
-function coord(){
- const isHome=state.collab==='home',s=stage.signal,st=state.k
- let text='<div class="dbar"><div class="picker"><button data-collab="home" class="'+(isHome?'active':'')+'">居民电价</button><button data-collab="plant" class="'+(!isHome?'active':'')+'">工业用量</button></div><span>'+$('world').selectedOptions[0].text+'　'+tm(st)+'</span></div>'
- if(isHome){
- let roll=state.policy.startsWith('rolling'),item=roll?fb.issues[state.world][state.policy][Math.floor(st/15)]:null
- const ex=state.world==='shared'?fb.exampleA[state.policy]:null
- const desc={fixed:'两区全天同价，电价不随时段改变。',uniform_early:'两区都在 21:00 进入低价段。',uniform_late:'两区都在次日 01:00 进入低价段。',static_el:'R1 在 21:00 进入低价段，R2 在次日 01:00 进入低价段。',static_le:'R2 在 21:00 进入低价段，R1 在次日 01:00 进入低价段。'}
- text+='<div class="dbar"><strong>'+(roll?'区域信息上报，分区电价下发':'园区公布价表，车辆自主起充')+'</strong>'+badge('仿真回放')+'</div><div class="options">'+[['static_el','分区错峰'],['rolling_meter','滚动仅表计'],['rolling_plan','滚动加预约']].map(([k,l])=>'<button data-policy="'+k+'" class="'+(state.policy===k?'active':'')+'">'+l+'</button>').join('')+'</div>'
- if(!['static_el','rolling_plan','rolling_meter'].includes(state.policy))text+='<p>当前查看「'+$('policy').selectedOptions[0].text+'」。可切换到上面的方案，查看反馈变化。</p>'
- let first='<p>本方案按预先公布的价表运行，区域用电只用于回放，不影响报价。</p>'+row('R1 充电功率',fmt(stage.ac.v[7])+' kW')+row('R2 充电功率',fmt(stage.ac.v[8])+' kW')
- if(item){
-  first='<p>'+tm(item.cutoff)+' 反馈 · 最近已结束的 15 分钟</p>'+row('R1 用电量',issueNote(item.meter.R1))+row('R2 用电量',issueNote(item.meter.R2))
-  if(item.plan)first+='<p>'+tm(item.effective)+' 起 15 分钟的预约电量</p>'+row('R1 计划',issueNote(item.plan.R1))+row('R2 计划',issueNote(item.plan.R2))
-  first+='<small>'+(item.plan?'仅提供已锁定计划的区域汇总。':'此方案只上报已发生的充电量。')+'少于 3 户贡献时不披露。</small>'
- }
- const cloud='<p>当前新到站报价 · 元/度</p>'+row('R1　'+money[s[3]],fmt(s[1]))+row('R2　'+money[s[4]],fmt(s[2]))+(item?'<p>'+tm(item.cutoff)+' 发布，'+tm(item.effective)+' 生效</p>'+row('下次 R1',money[item.shapes.R1])+row('下次 R2',money[item.shapes.R2])+'<small>云端参考工厂预测、进口额度与区域反馈。</small>':'<small>'+desc[state.policy]+'</small>')
- const end='<p>车辆到站后锁定整张价表，在可充时间内选择起点。</p>'+row('接入车辆',(s[5]+s[6])+' 辆')+row('正在充电',(s[7]+s[8])+' 辆')+row('请求功率',fmt(stage.request)+' kW')+row('实际功率',fmt(stage.ac.v[6])+' kW')+'<small>新报价仅对之后到站的车辆生效。</small>'
- text+='<div class="steps">'+card('边 · 区域',roll?'汇总充电需求':'记录区域用电',first)+card('云 · 园区','发布分区电价',cloud)+card('端 · 车辆','自主选择起充时间',end)+'</div>'
- text+='<div class="check"><b>并网点核验</b>　全额供电将进口 '+fmt(stage.pre,2)+' kW　→　实际进口 '+fmt(stage.ac.v[0],2)+' kW　·　上限 '+stage.limit+' kW。'+(stage.pre>stage.limit+1e-6?'超额时按比例降低车辆充电功率。':'本分钟无需限充。')+'</div>'
- if(ex)text+='<div class="example"><b>同一辆车 · '+ex.region+' 区预约 A</b><p>合同锁定「'+money[ex.menu]+'」。点击时间回到电网图。</p><div class="exnav">'+[[ex.arrival,'接入'],[ex.start,'计划起充'],[ex.first,'首次得电'],[ex.deadline,'截止']].map(([k,t])=>'<button data-at="'+k+'">'+t+' <strong>'+tm(k)+'</strong></button>').join('')+'</div></div>'
- text+='<p class="future"><b>大模型参与 · 规划中</b>　将分时电价、车辆需求和已有用电信息交给居民侧大模型，由它比较可行启动方案，选择预计费用最低的起充时间。当前回放未调用大模型。</p>'
- }else{
- const v=stage.ac.v,t=stage.ac.trafo[1][0]
- text+='<div class="dbar"><strong>工厂申报需求，园区核对容量</strong>'+badge('申请流程示意','hot')+'</div><p>本页用当前仿真读数说明拟议流程。申报、审批与生产调整尚未接入回放。</p>'
- text+='<div class="steps">'+card('端 · 工厂','提交用量申请','<p>工厂按生产计划申报用电时段和所需功率，标明优先保障的工序。</p>'+row('当前厂端用电',fmt(v[2])+' kW')+'<small>此处显示负荷读数，未生成申请单。</small>')+card('边 · 工业区','核对本地设备','<p>工业区核对专线电流和专用变压器的承载能力。</p>'+row('专线负载率',fmt(stage.ac.line[0][0])+'%')+row('专变负载率',fmt(t)+'%',t>100?'danger':''))+card('云 · 园区','协调共享额度','<p>园区核对总进口上限，向工厂反馈可用额度，并对后续居民充电发布价格信号。</p>'+row('共享上限',stage.limit+' kW')+row('当前余量',fmt(stage.limit-v[0])+' kW'))+'</div>'
- text+='<div class="example"><b>为什么还要单独看工业专变？</b><p>居民错峰能释放共享进口容量，但居民充电不经过工业专变。查看突增和恢复两个时刻，可分辨约束出现在哪里。</p><div class="exnav"><button data-local="1080">18:00 工业突增</button><button data-local="1110">18:30 恢复</button></div></div>'
- }
- return text+'<div class="actions"><button class="primary" data-dismiss>返回电网</button></div>'
-}
 function openModal(kind){
- pause();modal=kind;d.className=kind==='coord'?'wide':''
+ pause();modal=kind;d.className=''
  $('dicon').innerHTML=icon({home:'house',plant:'plant',coord:'cloud',help:'help'}[kind])
  $('dialogTitle').textContent={home:'居民区如何错峰充电？',plant:'工业区如何协调用电？',coord:'云边端协同过程',help:'回放说明与数据来源'}[kind]
  let text=''
- if(kind==='coord')text=coord()
- else if(kind==='help'){
+ if(kind==='help'){
   text='<h3>从 21:00 看起</h3><p>在共享进口受限场景切换「统一前夜低价」和「分区错峰」，观察两区充电、车辆请求和园区进口的变化。拖动时间轴或点选设备可查看每分钟读数。</p><h3>电价与供电</h3>'+tariffText+'<p>进口上限约束园区总取电。线路和变压器单独显示负载，过载标红。图中流动光点表示供电方向，速度仅为示意。地图供观察者查看仿真节点，滚动报价只接收区域汇总，不读取逐户明细。</p><h3>数据边界</h3><p>三个代表日采用韩国造纸厂负荷和挪威住宅充电记录构建。两者来自不同地点。共享进口上限下调、厂端突增均为设定场景。页面使用存档回放，没有在线控制或实时调度。</p><p class="sources">输入经时间映射及汇总处理。Lee、Baek、Kim（2022）<a target="_blank" rel="noopener" href="https://doi.org/10.6084/m9.figshare.14822256.v9">工厂负荷</a> · Sørensen（2024）<a target="_blank" rel="noopener" href="https://doi.org/10.5281/zenodo.13896176">车辆会话</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>'
  }else if(kind==='home'){
   text='<p>两个居民区各接入 20 户。云端发布分区电价，区域端汇总充电需求，车辆在到站至离站的时间内自主选择起充时间。</p>'+tariffText+'<p class="tip">车辆到站时锁定整张价表。后续新报价只影响新到站车辆。</p><p class="future">后续计划让居民侧大模型结合电价和车辆需求，选择低成本的起充方案。当前回放由程序完成选择。</p>'
  }else{
   text='<p>造纸厂与两个居民区共用园区进口，厂内由单独的工业专线和 1,000 kVA 专变供电。点选工业专变可查看其负载。</p><h3>用量申请 · 流程示意</h3><p>工厂申报计划用量，工业区核验设备容量，园区统筹进口额度后反馈可用功率。</p><p class="tip">当前回放展示工厂用电与专变状态，尚未接入真实申请或审批。可切换到工业专变受限场景观察突增。</p>'
  }
- if(kind!=='coord')text+='<div class="actions">'+(kind==='help'?'':'<button class="outline" data-open="'+kind+'">协同过程</button>')+'<button class="primary" data-dismiss>查看电网</button></div>'
+ text+='<div class="actions">'+(kind==='help'?'':'<button class="outline" data-open="'+kind+'">协同过程</button>')+'<button class="primary" data-dismiss>查看电网</button></div>'
  $('content').innerHTML=text
  if(!d.open)d.showModal()
- if(kind==='coord')url()
  d.scrollTop=0
 }
 function close(){
+ if(modal==='coord')collaboration.leave()
  if(d.open)d.close()
  modal='';url()
 }
@@ -228,10 +504,7 @@ $('content').onclick=e=>{
  const a=el.dataset
  if('dismiss'in a)close()
  if(a.open)gotoCoord(a.open)
- if(a.collab)gotoCoord(a.collab)
- if(a.policy){apply({policy:a.policy});openModal('coord')}
- if(a.at){close();apply({view:'home',scope:'home',asset:null,k:+a.at})}
- if(a.local)local(+a.local)
+
 }
 $('close').onclick=close;d.addEventListener('cancel',e=>{e.preventDefault();close()})
 d.addEventListener('click',e=>{if(e.target===d){let r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()}})
@@ -267,7 +540,7 @@ document.addEventListener('keydown',e=>{
  if(e.key===' '){e.preventDefault();play()}else if(e.key==='ArrowRight')jump(state.k+1);else if(e.key==='ArrowLeft')jump(state.k-1)
 })
 function restore(){
- let [view,w,p,k,extra,which]=location.hash.slice(1).split('/')
+ let [view,w,p,k,extra,which,step,mode]=location.hash.slice(1).split('/')
  if(D.days[view]){
   const old={price:['uniform_early','static_el'],info:['rolling_meter','rolling_plan'],reverse:['static_el','static_le'],flat:['fixed','uniform_early'],late:['uniform_early','uniform_late']}
   const pol=old[w]?.[+k]||'static_el'
@@ -279,7 +552,7 @@ function restore(){
  state.k=/^\d+$/.test(k)?Number(k):state.world==='local'?1080:1260
  if(d.open)close()
  apply({asset:null})
- if(extra==='coord')gotoCoord(which)
+ if(extra==='coord')gotoCoord(which,step??'legacy',mode)
 }
 M.init((key,zone)=>{
  if((key||zone)&&$('mapcard').classList.contains('expanded'))$('large').click()
