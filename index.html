@@ -1,40 +1,67 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fbfdfc"><meta name="referrer" content="no-referrer">
-<title>电力小镇 · 工业园区价格协同</title>
-<link rel="icon" href="./mark.svg" type="image/svg+xml"><link rel="stylesheet" href="./industry.css"></head>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#077b72">
+<meta name="referrer" content="no-referrer">
+<title>电力小镇 · 园区电网</title>
+<link rel="icon" type="image/svg+xml" href="park/bolt.svg">
+<link rel="stylesheet" href="park/style.css">
+</head>
 <body>
-<header><div class="wrap bar"><a class="brand" href="./"><img src="mark.svg" width="36" height="36" alt="">电力小镇<small>POWER TOWN</small></a>
-<nav id="tabs"><button data-view="home" class="active">园区沙盘</button><button data-view="cloud">云边协同</button><button data-view="compare">查看对照</button><button data-view="cases">机制验证</button></nav>
-<div id="tools"><button id="tour" class="primary" disabled>▷　三分钟导览</button></div></div></header>
-<main class="wrap"><div id="error" role="alert" hidden></div>
-<section id="guide" role="region" aria-label="导览" hidden></section>
-<section id="home">
-<div class="top"><div><div id="tagline"><span class="status"></span> 历史仿真回放 <i></i> <span id="date">KST</span></div>
-<h1>分区电价如何改变充电？</h1></div>
-<div class="controls"><label>工况<select id="world" aria-label="代表日工况"></select></label><label>对照<select id="pair" aria-label="对照方案"></select></label></div></div>
-
-<div id="workspace">
-<div class="arena card"><div class="row maphead"><h2>园区供电图</h2><div class="switch" id="switch"></div></div>
-<div id="map"></div>
-<div id="footmap"></div>
+<header><div class="wrap head">
+<a href="#grid" class="brand" data-view="grid"><img src="park/bolt.svg" width="37" height="37" alt=""><span>电力小镇<small>POWER TOWN</small></span></a>
+<nav id="tabs" aria-label="案例视图">
+<button data-view="grid" class="active"><i data-icon="network"></i>全网总览</button>
+<button data-view="home"><i data-icon="house"></i>居民区</button>
+<button data-view="plant"><i data-icon="plant"></i>工业区</button>
+</nav>
+<div class="rightActions"><button class="outline" id="mechanism"><i data-icon="cloud"></i>协同过程</button><button class="icononly" title="查看使用说明和数据来源" aria-label="使用说明和数据来源" id="help"><i data-icon="help"></i></button></div>
+</div></header>
+<main class="wrap">
+<div class="topbar">
+<div class="title"><h1 id="title">园区电网</h1><span class="live"><i></i>仿真回放</span><span id="date"></span></div>
+<div class="choose">
+<label><i data-icon="calendar"></i><span>场景</span><select id="world" aria-label="运行场景"><option value="shared">共享进口受限</option><option value="ordinary">普通日</option><option value="local">工业专变受限</option></select></label>
+<label><i data-icon="tag"></i><span>电价</span><select id="policy" aria-label="电价方案">
+<option value="static_el">分区错峰</option><option value="uniform_early">统一前夜低价</option><option value="uniform_late">统一后夜低价</option><option value="static_le">两区互换</option><option value="fixed">固定电价</option><option value="rolling_meter">滚动仅表计</option><option value="rolling_plan">滚动加预约</option>
+</select></label></div></div>
+<noscript>请使用支持 JavaScript 的浏览器查看回放。</noscript>
+<div id="loading" role="status">正在读取园区电网与回放记录…</div>
+<div id="workspace" hidden>
+<div id="upper">
+<section id="mapcard" class="card">
+<div class="maptools">
+<div class="picker" id="layers"><button data-layer="live">供电状态</button><button data-layer="load">线路负载</button><button data-layer="volt">节点电压</button></div>
+<div id="zoom"><button data-zoom="in" title="放大" aria-label="放大"><i data-icon="plus"></i></button><button data-zoom="out" title="缩小" aria-label="缩小"><i data-icon="minus"></i></button><button data-zoom="fit" title="还原全图" aria-label="还原全图"><i data-icon="center"></i></button><button id="large" title="展开电网" aria-label="展开电网"><i data-icon="expand"></i></button></div>
 </div>
-<aside class="card story"><div id="panels" class="panels"></div><div id="detail"></div></aside>
-</div>
-<section class="card clock">
-<div class="row control"><div class="player">
-<button id="play" aria-label="播放">▶</button><button id="prev" aria-label="前一分钟">−1</button><button id="next" aria-label="后一分钟">+1</button>
-<strong id="time">21:00</strong><small>KST</small>
-<select id="speed" aria-label="播放速度"><option value="1">1 分/秒</option><option value="10" selected>10 分/秒</option><option value="30">30 分/秒</option></select>
-</div><div id="jumps"></div></div>
-<div id="trackBox"><input id="seek" type="range" value="1260" min="0" max="2099" aria-label="回放分钟"><div id="axis"></div><div id="tracks"></div><div id="marker"></div></div>
-<div class="legend" id="key"></div>
+<div id="viewport"><svg id="park" viewBox="0 0 1100 548" role="group" aria-label="工业园区交互式供电图"></svg></div>
+<div id="mapkey"></div><div id="tooltip" hidden></div>
 </section>
-<div class="under"><select id="event" aria-label="定位事件"></select><button id="overlay">上下对照曲线</button><button id="origin">回到原始回放</button><button id="evidence">来源与版本</button></div></section>
-<section id="other" hidden></section>
-
-<footer><span>电力小镇 &nbsp; / &nbsp; 工业园区协同充电</span><span>只读回放 · 无在线计算</span></footer>
-<noscript>请启用 JavaScript 查看园区回放。</noscript>
+<aside class="card" id="side">
+<div class="sidehead"><h2 id="overview">全网概况</h2><div class="picker" id="scope"><button data-scope="grid">全网</button><button data-scope="home">居民区</button><button data-scope="plant">工业区</button></div></div>
+<div id="stats"></div><div id="asset" hidden></div>
+</aside></div>
+<section id="timecard" class="card">
+<div class="timerow"><div class="playgroup">
+<button id="play" title="播放" aria-label="播放"><i data-icon="play"></i></button>
+<button id="prev" title="前一分钟" aria-label="前一分钟"><i data-icon="prev"></i></button>
+<time id="clock"></time>
+<button id="next" title="后一分钟" aria-label="后一分钟"><i data-icon="next"></i></button>
+<label class="speed"><select id="speed" aria-label="播放速度"><option value="1">1 分钟/秒</option><option value="5">5 分钟/秒</option><option value="10" selected>10 分钟/秒</option><option value="30">30 分钟/秒</option><option value="60">60 分钟/秒</option></select></label>
+</div>
+<div id="jumps"></div></div>
+<div id="charts"><div id="labels"></div><div id="track">
+<div id="axis"></div><div id="bands"></div><div id="plots"></div>
+<div id="cursor"><span></span></div><input id="scrub" type="range" min="0" max="2099" step="1" aria-label="回放时间轴">
+<div id="point" hidden></div>
+</div></div>
+<div id="legend"></div>
+</section>
+</div>
+<div class="foot"><span>园区当地时间 · KST　／　交流潮流仿真</span><button id="source">数据说明 <i data-icon="arrow"></i></button></div>
 </main>
-<dialog id="modal"><button id="close" aria-label="关闭">×</button><div id="content"></div></dialog>
-<script type="module" src="./industry.mjs"></script></body></html>
+<dialog id="dialog" aria-labelledby="dialogTitle"><div class="dhead"><div class="dicon" id="dicon"></div><h2 id="dialogTitle"></h2><button id="close" class="icononly" aria-label="关闭"><i data-icon="close"></i></button></div><div id="content"></div></dialog>
+<script src="park/grid.js"></script><script src="park/map.js"></script><script src="park/app.js"></script>
+</body></html>
